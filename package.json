@@ -6,7 +6,8 @@
     "test": "node --test test/*.test.js",
     "dev": "node --env-file-if-exists=.env --use-env-proxy server/index.js --dev",
     "start": "node --env-file-if-exists=.env --use-env-proxy server/index.js",
-    "build": "vite build"
+    "build": "vite build",
+    "build:pages": "node scripts/build-pages.mjs"
   },
   "repository": {
     "type": "git",

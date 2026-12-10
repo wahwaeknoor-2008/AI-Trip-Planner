@@ -1,4 +1,5 @@
 import "./style.css";
+import { getItinerary, getAffinity, getRates } from "./services.js";
 import { icon } from "./icons.js";
 import {
   destinations,
@@ -26,7 +27,7 @@ const esc = (v) =>
       ],
   );
 const img = (d) =>
-  "/images/" + d.image + (d.image === "manarola" ? ".webp" : ".jpg");
+  "images/" + d.image + (d.image === "manarola" ? ".webp" : ".jpg");
 const today = () => {
   const t = new Date();
   return [
@@ -282,7 +283,7 @@ function shell() {
         ),
       )
       .join("") +
-    '</div></section></main><footer><b>wayfar.</b><a href="/credits.html">Image credits</a>' +
+    '</div></section></main><footer><b>wayfar.</b><a href="./credits.html">Image credits</a>' +
     btn("top", "Back to top ↑", "text-btn") +
     "</footer>";
   photo();
@@ -800,14 +801,7 @@ async function refine(form) {
   a.busy = true;
   details();
   try {
-    const r = await fetch("/api/itinerary", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...a.t, id: a.d.id }),
-      signal: AbortSignal.timeout(40000),
-    });
-    if (!r.ok) throw Error();
-    const data = await r.json();
+    const data = await getItinerary(a.t, a.d, airports.get(a.d.airport));
     if (id !== session) return;
     a.days = data.days;
     a.mode = data.mode;
@@ -816,7 +810,8 @@ async function refine(form) {
     if (id !== session) return;
     a.days = itinerary(a.t, a.d);
     a.mode = "Built-in itinerary";
-    a.reason = "Using the on-device planner while the server is unavailable.";
+    a.reason =
+      "Using the destination guide while trip planning services are unavailable.";
   }
   if (id !== session) return;
   a.busy = false;
@@ -924,30 +919,21 @@ function calendarFile() {
 let customKind = null;
 function scrollToEl(id) {
   if (dlg.open) dlg.close();
-  document
-    .getElementById(id)
-    .scrollIntoView({
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? "instant"
-        : "smooth",
-      block: "start",
-    });
+  document.getElementById(id).scrollIntoView({
+    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "instant"
+      : "smooth",
+    block: "start",
+  });
 }
 async function matchBrief() {
   const brief = trip.brief;
   if (!brief || brief === affinityBrief) return;
   try {
-    const r = await fetch("/api/preferences", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ brief }),
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!r.ok) return;
-    const result = await r.json();
+    const scores = await getAffinity(brief);
     if (trip.brief === brief) {
       affinityBrief = brief;
-      affinity = result.affinity;
+      affinity = scores;
       guide();
     }
   } catch {}
@@ -1117,7 +1103,7 @@ dlg.addEventListener("click", (e) => {
 });
 async function init() {
   try {
-    const r = await fetch("/airports.json");
+    const r = await fetch("airports.json");
     if (!r.ok) throw Error();
     airList = await r.json();
     airports = new Map(airList.map((a) => [a[0], a]));
@@ -1128,9 +1114,7 @@ async function init() {
     return;
   }
   try {
-    const r = await fetch("/api/rates");
-    if (!r.ok) return;
-    const data = await r.json();
+    const data = await getRates();
     if (data.rates?.USD === 1) {
       if (!data.rates[currency])
         data.rates[currency] = referenceRates[currency];

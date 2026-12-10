@@ -21,6 +21,7 @@ export function kmBetween(a, b) {
 async function query(args, signal) {
   const url = new URL("https://en.wikipedia.org/w/api.php");
   url.search = new URLSearchParams({
+    origin: "*",
     action: "query",
     format: "json",
     formatversion: "2",
@@ -28,10 +29,13 @@ async function query(args, signal) {
   });
   const res = await fetch(url, {
     signal,
-    headers: {
-      "User-Agent":
-        "WayfarTripPlanner/1.0 (https://github.com/wahwaeknoor-2008/AI-Trip-Planner)",
-    },
+    headers:
+      typeof window === "undefined"
+        ? {
+            "User-Agent":
+              "WayfarTripPlanner/1.0 (https://github.com/wahwaeknoor-2008/AI-Trip-Planner)",
+          }
+        : undefined,
   });
   if (!res.ok) throw Error("Place directory unavailable");
   return (await res.json()).query?.pages || [];

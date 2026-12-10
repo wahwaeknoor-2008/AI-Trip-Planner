@@ -1,11 +1,12 @@
-import { nearbyPlaces, planWithPlaces } from "./places.js";
-import { embed, similarity } from "./model.js";
+import { createAgent } from "../src/local-agent.js";
+import { referenceRatesForDisplay } from "../src/rates.js";
+import { embed } from "./model.js";
 import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { destinations, destinationForAirport } from "../src/catalog.js";
-import { daysBetween, itinerary, referenceRates } from "../src/planner.js";
+import { daysBetween } from "../src/planner.js";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const airports = new Map(
   JSON.parse(await readFile(resolve(root, "public/airports.json"))).map((a) => [
@@ -46,25 +47,7 @@ async function rates() {
   if (rateCache && Date.now() < rateCache.until) return rateCache.data;
   if (rateJob) return rateJob;
   rateJob = (async () => {
-    let data = {
-      rates: referenceRates,
-      source: "Planning reference rates",
-      date: null,
-    };
-    try {
-      const r = await fetch("https://api.frankfurter.dev/v1/latest?base=USD", {
-        signal: AbortSignal.timeout(3500),
-      });
-      if (r.ok) {
-        const fx = await r.json();
-        if (fx.base === "USD" && fx.rates?.EUR > 0)
-          data = {
-            rates: { USD: 1, ...fx.rates },
-            source: "Frankfurter reference rates",
-            date: fx.date,
-          };
-      }
-    } catch {}
+    const data = await referenceRatesForDisplay();
     rateCache = { until: Date.now() + (data.date ? 3600000 : 60000), data };
     return data;
   })().finally(() => {
@@ -72,12 +55,7 @@ async function rates() {
   });
   return rateJob;
 }
-const profiles = destinations.map((d) => ({
-  id: d.id,
-  vector: embed(
-    [d.city, d.country, d.style, d.description, ...d.stops].join(" "),
-  ),
-}));
+const agent = createAgent(embed);
 const recent = new Map();
 async function plan(req, res, ranking = false) {
   if (!req.headers["content-type"]?.startsWith("application/json"))
@@ -97,12 +75,7 @@ async function plan(req, res, ranking = false) {
   if (ranking) {
     if (typeof t?.brief !== "string" || t.brief.length > 600)
       return send(res, 400, { error: "Invalid preferences." });
-    const query = embed(t.brief);
-    return send(res, 200, {
-      affinity: Object.fromEntries(
-        profiles.map((d) => [d.id, similarity(query, d.vector)]),
-      ),
-    });
+    return send(res, 200, { affinity: agent.scorePreferences(t.brief) });
   }
   const d =
     destinations.find((d) => d.id === t?.id) ||
@@ -133,31 +106,14 @@ async function plan(req, res, ranking = false) {
     return send(res, 400, {
       error: "Check the dates, party size and trip details.",
     });
-  const places = await nearbyPlaces(d, airports.get(d.airport));
-  const query = embed(t.brief);
-  const rankedStops = [...d.stops].sort(
-    (a, b) => similarity(query, embed(b)) - similarity(query, embed(a)),
-  );
-  const scores = new Map(
-    places.map((p) => [
-      p.title,
-      similarity(query, embed(p.type + " " + p.title)),
-    ]),
-  );
-  const days = planWithPlaces(
+  const { days, places, reason } = await agent.generate(
     t,
-    itinerary(t, { ...d, stops: rankedStops }),
-    places,
-    (p) => scores.get(p.title) || 0,
+    d,
+    airports.get(d.airport),
   );
   const fallback = (reason) =>
     send(res, 200, { days, mode: "Local planner", reason });
-  if (!process.env.OPENAI_API_KEY)
-    return fallback(
-      places.length
-        ? "Planned using nearby places from Wikipedia. Check opening hours before visiting."
-        : "Planned using the offline destination guide.",
-    );
+  if (!process.env.OPENAI_API_KEY) return fallback(reason);
   const ip = req.socket.remoteAddress;
   for (const [key, v] of recent) if (Date.now() > v.until) recent.delete(key);
   const entry = recent.get(ip) || { count: 0, until: Date.now() + 60000 };

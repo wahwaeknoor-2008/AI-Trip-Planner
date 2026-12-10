@@ -2,7 +2,15 @@
 
 Wayfar is a responsive trip planner for travelers who want to start with a departure airport and a total budget. It searches 4,009 airports, recommends trips from 18 destination guides and lets travelers choose a custom destination near any listed airport.
 
-## Run
+## GitHub Pages
+
+[Open the public planner](https://wahwaeknoor-2008.github.io/AI-Trip-Planner/).
+
+GitHub Pages publishes the built site from `main` → `/docs`. For a release, run `npm ci` and `npm run build:pages`, then commit the updated source and generated `docs/` together on `main`. GitHub deploys the commit using the repository’s existing Pages settings.
+
+The Pages build downloads its bundled semantic model when a traveler first uses preferences or generates an itinerary. It runs the model in the browser and queries Frankfurter and Wikipedia directly. OpenAI-assisted generation is available in the Node deployment described below.
+
+## Run the Node server
 
 Use Node.js 24.5 or later and npm.
 
