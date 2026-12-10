@@ -1,0 +1,30 @@
+{
+  "name": "wayfar-trip-planner",
+  "version": "1.0.0",
+  "description": "Budget-aware worldwide trip planner with local semantic recommendations and provider booking searches",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "dev": "node --env-file-if-exists=.env --use-env-proxy server/index.js --dev",
+    "start": "node --env-file-if-exists=.env --use-env-proxy server/index.js",
+    "build": "vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wahwaeknoor-2008/AI-Trip-Planner.git"
+  },
+  "license": "MIT",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/wahwaeknoor-2008/AI-Trip-Planner/issues"
+  },
+  "homepage": "https://github.com/wahwaeknoor-2008/AI-Trip-Planner#readme",
+  "devDependencies": {
+    "vite": "^8.4.2"
+  },
+  "dependencies": {
+    "lucide-static": "^1.89.0"
+  },
+  "engines": {
+    "node": ">=24.5.0"
+  }
+}

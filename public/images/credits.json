@@ -1,0 +1,18 @@
+{
+  "athens": {
+    "file": "Athens_Acropolis_at_Daybreak.jpg",
+    "artist": "Andrew Parlette",
+    "source": "https://commons.wikimedia.org/wiki/File:Athens_Acropolis_at_Daybreak.jpg",
+    "license": "CC BY 4.0",
+    "terms": "https://creativecommons.org/licenses/by/4.0",
+    "change": "Resized and compressed; displayed with a responsive crop."
+  },
+  "vancouver": {
+    "file": "Skyline_of_Vancouver,_Canada.jpg",
+    "artist": "Quintin Soloviev",
+    "source": "https://commons.wikimedia.org/wiki/File:Skyline_of_Vancouver,_Canada.jpg",
+    "license": "CC BY 4.0",
+    "terms": "https://creativecommons.org/licenses/by/4.0",
+    "change": "Resized and compressed; displayed with a responsive crop."
+  }
+}
