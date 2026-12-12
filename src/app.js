@@ -1,4 +1,5 @@
 import "./style.css";
+import airList from "../public/airports.json";
 import { getItinerary, getAffinity, getRates } from "./services.js";
 import { icon } from "./icons.js";
 import {
@@ -56,7 +57,8 @@ function persist(key, v) {
 let currency = stored("wayfar-currency", "USD"),
   rates = referenceRates,
   fxLabel = "Planning reference rates";
-if (!rates[currency]) currency = "USD";
+if (typeof currency !== "string" || typeof rates[currency] !== "number")
+  currency = "USD";
 const trip = {
   origin: "JFK",
   start: dateAfter(today(), 45),
@@ -68,16 +70,17 @@ const trip = {
 };
 let affinity = {},
   affinityBrief = "";
-let airList = [],
-  airports = new Map(),
-  saved = stored("wayfar-saved", []),
+const airports = new Map(airList.map((a) => [a[0], a]));
+let saved = stored("wayfar-saved", []),
   slide = 0,
   filter = "All trips",
   showAll = false,
   ranked = false,
   active = null,
   session = 0;
-if (!Array.isArray(saved)) saved = [];
+saved = Array.isArray(saved)
+  ? saved.filter((entry) => entry?.d?.id && entry.trip?.origin)
+  : [];
 const cash = (n) =>
   new Intl.NumberFormat("en", {
     style: "currency",
@@ -363,7 +366,7 @@ function guide() {
     : "Explore all " + icon("arrow-up-right", 15);
   $("#cards").innerHTML = (showAll ? matches : matches.slice(0, 3))
     .map((d) => {
-      const cost = airports.size ? estimate(trip, d, airports) : null;
+      const cost = estimate(trip, d, airports);
       return (
         '<article class="card"><button class="card-link" data-action="detail" data-id="' +
         d.id +
@@ -402,8 +405,8 @@ function guide() {
             '"',
         ) +
         '<div class="card-info"><span>' +
-        (cost ? cash(cost.total) + " est. total" : "Trip estimate") +
-        "</span><small>" +
+        cash(cost.total) +
+        " est. total</span><small>" +
         (ranked && cost.total > trip.budget
           ? "Over budget"
           : daysBetween(trip.start, trip.end) + " nights") +
@@ -1101,18 +1104,7 @@ dlg.addEventListener("click", (e) => {
       dlg.close();
   }
 });
-async function init() {
-  try {
-    const r = await fetch("airports.json");
-    if (!r.ok) throw Error();
-    airList = await r.json();
-    airports = new Map(airList.map((a) => [a[0], a]));
-    shell();
-  } catch {
-    app.innerHTML =
-      "<main><h1>Trip planner</h1><p>The airport directory could not load. Refresh the page to retry.</p></main>";
-    return;
-  }
+async function refreshRates() {
   try {
     const data = await getRates();
     if (data.rates?.USD === 1) {
@@ -1125,4 +1117,5 @@ async function init() {
     }
   } catch {}
 }
-init();
+shell();
+refreshRates();

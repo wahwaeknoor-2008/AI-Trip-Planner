@@ -15,7 +15,16 @@
     <title>Wayfar — Trip planner</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main class="startup">
+        <h1 class="brand">wayfar<span>.</span></h1>
+        <p role="status">Opening the trip planner…</p>
+        <noscript>
+          <p>Enable JavaScript in your browser to use the trip planner.</p>
+        </noscript>
+        <a class="outline" href="./index.html?refresh=1">Reload planner</a>
+      </main>
+    </div>
     <dialog id="dialog"><div id="dialog-body"></div></dialog>
     <div id="toast" role="status"></div>
     <script type="module" src="/src/app.js"></script>

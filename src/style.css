@@ -30,6 +30,20 @@
 body {
   margin: 0;
 }
+.startup {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 85vh;
+  gap: 16px;
+  text-align: center;
+}
+.startup .outline {
+  text-decoration: none;
+}
+.startup:has(noscript p) [role="status"] {
+  display: none;
+}
 button,
 select,
 input,

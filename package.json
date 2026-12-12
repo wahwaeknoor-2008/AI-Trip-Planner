@@ -20,7 +20,8 @@
   },
   "homepage": "https://github.com/wahwaeknoor-2008/AI-Trip-Planner#readme",
   "devDependencies": {
-    "vite": "^8.4.2"
+    "vite": "^8.4.2",
+    "vite-plugin-singlefile": "^2.3.4"
   },
   "dependencies": {
     "lucide-static": "^1.89.0"
