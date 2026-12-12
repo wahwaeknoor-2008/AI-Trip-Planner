@@ -5,7 +5,7 @@ import http from "node:http";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { destinations, destinationForAirport } from "../src/catalog.js";
+import { resolveDestination } from "../src/catalog.js";
 import { daysBetween } from "../src/planner.js";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const airports = new Map(
@@ -77,9 +77,7 @@ async function plan(req, res, ranking = false) {
       return send(res, 400, { error: "Invalid preferences." });
     return send(res, 200, { affinity: agent.scorePreferences(t.brief) });
   }
-  const d =
-    destinations.find((d) => d.id === t?.id) ||
-    (airports.has(t?.id) ? destinationForAirport(airports.get(t.id)) : null);
+  const d = resolveDestination(t?.id, airports);
   const validDate = (s) =>
     typeof s === "string" &&
     /^\d{4}-\d\d-\d\d$/.test(s) &&

@@ -156,8 +156,7 @@ nav,
 .outline,
 .primary,
 .chip,
-.service,
-.destination-link {
+.service {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -207,8 +206,7 @@ nav {
   place-items: center;
 }
 .currency:hover,
-.text-btn:hover,
-.destination-link:hover {
+.text-btn:hover {
   color: var(--accent);
 }
 .hero {
@@ -261,18 +259,135 @@ nav {
   font-size: 15px;
   max-width: 390px;
 }
-.destination-link {
-  font-size: 12px;
+.location-search {
+  position: relative;
+}
+.inline-search {
+  max-width: 395px;
+  margin-top: 16px;
+}
+.search-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 13px;
+  background: var(--white);
+  color: var(--accent);
+  border: 1px solid #c7ccbe;
+  border-radius: 11px;
+}
+.search-line:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px #b9472615;
+}
+.search-line input {
+  min-width: 0;
+  padding: 14px 0;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  font-size: 14px;
+}
+.search-line input:focus {
+  outline: none;
+}
+.search-line input::placeholder {
+  color: #56645a;
+}
+.browse {
+  display: flex;
+  align-items: center;
+  padding: 10px 0 10px 4px;
+  color: var(--ink);
+}
+.browse svg {
+  transition: transform 0.2s;
+}
+.search-line input[aria-expanded="true"] + .browse svg {
+  transform: rotate(180deg);
+}
+.inline-search .locations {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 5;
+  width: 100%;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px;
+  box-shadow: 0 12px 30px #223e2e1c;
+  animation: rise 0.18s ease;
+}
+.locations .option-list {
+  margin: 0;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+.inline-search .option-list {
+  max-height: min(340px, 44dvh);
+}
+.locations .option {
+  padding: 10px 8px;
+  gap: 10px;
+}
+.locations .option:focus-visible {
+  outline-offset: -2px;
+  background: #eff1e8;
+}
+.locations .option:last-child {
+  border-bottom: 0;
+}
+.location-scope:not(:empty) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  text-align: right;
+}
+.location-scope .text-btn {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.search-group {
+  padding: 14px 8px 7px;
+  font-size: 10px;
   font-weight: 700;
-  margin-top: 12px;
-  padding: 0;
-  gap: 5px;
-  border-bottom: 1px solid #bdc1b7;
+  letter-spacing: 1.25px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.country-option code {
+  border-radius: 6px;
+  padding: 5px;
+  min-width: 32px;
+  font:
+    700 11px "DM Sans",
+    sans-serif;
+  color: var(--green);
+  background: #edf0e7;
+  text-align: center;
+}
+.country-option b {
+  flex: 1;
+}
+.locations small {
+  color: var(--muted);
+}
+.country-option small {
+  max-width: 90px;
+  text-align: right;
+}
+.locations .no-results {
+  margin: 16px 8px;
+  font-size: 14px;
 }
 .sky-trail {
   position: absolute;
   left: 43%;
-  top: 52%;
+  top: 47%;
   width: 31%;
   height: 34px;
   pointer-events: none;
@@ -1207,8 +1322,19 @@ dd {
   .sky-trail {
     display: none;
   }
-  .destination-link {
-    margin-top: 6px;
+  .inline-search {
+    margin-top: 12px;
+    max-width: none;
+  }
+  .search-line {
+    gap: 7px;
+    padding: 0 10px;
+  }
+  .search-line input {
+    font-size: 16px;
+  }
+  .search-line input::placeholder {
+    font-size: 13px;
   }
   .hero-photo {
     min-height: 0;

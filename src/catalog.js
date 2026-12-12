@@ -249,30 +249,125 @@ export const styles = [
   "Outdoors",
   "City breaks",
 ];
-export const regionName = (code) =>
-  new Intl.DisplayNames(["en"], { type: "region" }).of(code);
+const regions = new Intl.DisplayNames(["en"], { type: "region" });
+const regionNames = {
+  CD: "Democratic Republic of the Congo",
+  CG: "Republic of the Congo",
+  HK: "Hong Kong",
+  MO: "Macao",
+  PS: "Palestine",
+  VA: "Vatican City",
+};
+export const regionName = (code) => regionNames[code] ?? regions.of(code);
+
+// OurAirports sometimes lists the airport municipality instead of the city it serves.
+const cities = {
+  ATH: "Athens",
+  BRU: "Brussels",
+  CCS: "Caracas",
+  CEB: "Cebu City",
+  DPS: "Denpasar",
+  EDI: "Edinburgh",
+  FLR: "Florence",
+  GOI: "Goa",
+  IAD: "Washington, D.C.",
+  ISB: "Islamabad",
+  KRK: "Kraków",
+  KUL: "Kuala Lumpur",
+  LYS: "Lyon",
+  MAN: "Manchester",
+  MCT: "Muscat",
+  MRS: "Marseille",
+  MXP: "Milan",
+  NAP: "Naples",
+  NCE: "Nice",
+  NRT: "Tokyo",
+  OTP: "Bucharest",
+  PTY: "Panama City",
+  RAK: "Marrakech",
+  RZE: "Rzeszów",
+  SAW: "Istanbul",
+  TIA: "Tirana",
+  TLS: "Toulouse",
+  TPE: "Taipei",
+  VCE: "Venice",
+  ZAG: "Zagreb",
+};
+export function airportCity(airport) {
+  return cities[airport[0]] ?? airport[1].replace(/\s+\([^()]+\)$/, "");
+}
+
+function customTrip(id, city, country, airport, description) {
+  return {
+    id,
+    city,
+    country,
+    airport,
+    description,
+    style: "Custom trip",
+    room: 95,
+    daily: 52,
+    stops: [
+      "City centre orientation",
+      "Neighbourhood walking route",
+      "Local food market",
+      "Arts and heritage afternoon",
+      "Nearby day trip",
+      "Park or waterfront walk",
+    ],
+  };
+}
 export function destinationForAirport(airport) {
+  const city = airportCity(airport);
   return (
-    destinations.find(
-      (d) => d.airport === airport[0] && d.city === airport[1],
-    ) ?? {
-      id: airport[0],
-      city: airport[1],
-      country: regionName(airport[2]),
-      airport: airport[0],
-      style: "Custom trip",
-      room: 95,
-      daily: 52,
-      description:
-        "Build a trip around your chosen airport. This first estimate uses a worldwide baseline.",
-      stops: [
-        "City centre orientation",
-        "Neighbourhood walking route",
-        "Local food market",
-        "Arts and heritage afternoon",
-        "Nearby day trip",
-        "Park or waterfront walk",
-      ],
-    }
+    destinations.find((d) => d.airport === airport[0] && d.city === city) ??
+    customTrip(
+      airport[0],
+      city,
+      regionName(airport[2]),
+      airport[0],
+      "Build a trip around your chosen airport. This first estimate uses a worldwide baseline.",
+    )
+  );
+}
+
+// Preserve the requested country for stays and activities when flights end across a border.
+export const gateways = [
+  ["AD", "Andorra la Vella", "BCN"],
+  ["AD", "Andorra la Vella", "TLS"],
+  ["LI", "Vaduz", "ZRH"],
+  ["MC", "Monaco", "NCE"],
+  ["PS", "Bethlehem", "AMM"],
+  ["PS", "Ramallah", "AMM"],
+  ["SM", "San Marino", "RMI"],
+  ["SM", "San Marino", "BLQ"],
+  ["UA", "Kyiv", "WAW"],
+  ["UA", "Lviv", "RZE"],
+  ["UA", "Odesa", "RMO"],
+  ["VA", "Vatican City", "FCO"],
+].map(([code, city, airport]) => ({
+  code,
+  city,
+  airport,
+  id: [code, city, airport].join("-").replaceAll(" ", "-"),
+}));
+
+export function resolveDestination(id, airports) {
+  if (airports.has(id)) return destinationForAirport(airports.get(id));
+  const gateway = gateways.find((g) => g.id === id);
+  if (!gateway) return destinations.find((d) => d.id === id);
+  const airport = airports.get(gateway.airport);
+  return customTrip(
+    id,
+    gateway.city,
+    regionName(gateway.code),
+    gateway.airport,
+    "Flights and car rentals use " +
+      airportCity(airport) +
+      " (" +
+      airport[0] +
+      "), " +
+      regionName(airport[2]) +
+      ". Check border access and arrange onward travel separately. The estimate excludes that transfer.",
   );
 }

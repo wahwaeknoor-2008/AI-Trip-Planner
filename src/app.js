@@ -1,13 +1,9 @@
 import "./style.css";
 import airList from "../public/airports.json";
 import { getItinerary, getAffinity, getRates } from "./services.js";
+import { createDirectory } from "./locations.js";
 import { icon } from "./icons.js";
-import {
-  destinations,
-  styles,
-  destinationForAirport,
-  regionName,
-} from "./catalog.js";
+import { airportCity, destinations, styles, resolveDestination } from "./catalog.js";
 import {
   estimate,
   recommend,
@@ -71,6 +67,7 @@ const trip = {
 let affinity = {},
   affinityBrief = "";
 const airports = new Map(airList.map((a) => [a[0], a]));
+const directory = createDirectory(airports);
 let saved = stored("wayfar-saved", []),
   slide = 0,
   filter = "All trips",
@@ -171,12 +168,8 @@ function hero() {
   return (
     '<section class="hero"><div class="intro"><div class="eyebrow"><span class="rule"></span> INDEPENDENT TRIP PLANNER</div><h1>Where to<br><em>next?</em></h1><div class="sky-trail" aria-hidden="true"><span></span>' +
     icon("plane", 33) +
-    "</div><p>Start with a budget and a departure city. Find your somewhere, then plan every step of the journey.</p>" +
-    btn(
-      "custom",
-      "Choose a destination " + icon("arrow-up-right", 15),
-      "destination-link",
-    ) +
+    "</div><p>Pick a destination, or set a budget to see where you could go.</p>" +
+    locationSearch("destination-search", true) +
     '</div><div class="hero-photo" id="hero-photo"></div></section>'
   );
 }
@@ -244,7 +237,7 @@ function fields() {
     field(
       "origin",
       "Leaving from",
-      (origin?.[1] || "New York") + " (" + trip.origin + ")",
+      airportCity(origin) + " (" + trip.origin + ")",
       "plane-takeoff",
     ) +
     field(
@@ -289,6 +282,7 @@ function shell() {
     '</div></section></main><footer><b>wayfar.</b><a href="./credits.html">Image credits</a>' +
     btn("top", "Back to top ↑", "text-btn") +
     "</footer>";
+  setupSearch("destination-search", { inline: true });
   photo();
   fields();
   guide();
@@ -431,57 +425,218 @@ function form(title, body, action = "apply", label = "Apply changes") {
       "</button></form>",
   );
 }
-function airportSearch(mode) {
-  dialog(
-    closeBtn() +
-      "<h2>" +
-      (mode === "origin"
-        ? "Where are you leaving from?"
-        : "Choose a destination") +
-      '</h2><label class="input-label" for="air-search">City, airport name or IATA code</label><input type="search" id="air-search" placeholder="Search airports worldwide" autocomplete="off"><div id="air-results" class="option-list"></div>',
+function locationSearch(id, inline = false) {
+  return `<div class="location-search${inline ? " inline-search" : ""}">
+    <div class="search-line">
+      ${icon("search", 19)}
+      <input type="search" id="${id}" aria-label="Search countries, cities or airports"
+        placeholder="Country, city or airport" autocomplete="off" spellcheck="false"
+        aria-controls="${id}-results" aria-expanded="${!inline}" />
+      ${inline ? '<button type="button" aria-label="Browse countries" class="browse">' + icon("chevron-down", 18) + "</button>" : ""}
+    </div>
+    <div class="locations" id="${id}-results" ${inline ? "hidden" : ""}>
+      <div class="location-scope"></div>
+      <div class="option-list"></div>
+    </div>
+  </div>`;
+}
+
+function countryOption(country) {
+  const via = country.places[0].type === "gateway";
+  const count = country.places.filter((p) => p.type === "airport").length;
+  const label = via
+    ? "Via nearby airports"
+    : count + (count === 1 ? " airport" : " airports");
+  return `<button type="button" class="option country-option" data-country="${country.code}">
+    <code>${country.code}</code><b>${esc(country.name)}</b>
+    <small>${label}</small>${icon("chevron-right", 15)}
+  </button>`;
+}
+
+function placeOption(place, departure, kind) {
+  let subtitle = place.name;
+  if (place.type === "gateway")
+    subtitle =
+      "Via " +
+      place.airportCity +
+      ", " +
+      place.airportCountry +
+      " · onward travel required";
+  if (place.type === "guide")
+    subtitle = "Via " + place.airportCity + " · destination guide";
+  return btn(
+    departure ? "pick-origin" : "pick-destination",
+    `<span><b>${esc(place.city)}, ${esc(place.country)}</b><small>${esc(subtitle)}</small></span>
+    <code>${place.iata}</code>`,
+    "option",
+    'data-id="' +
+      (departure ? place.iata : place.id) +
+      '"' +
+      (kind ? ' data-kind="' + kind + '"' : ""),
   );
-  const input = $("#air-search");
-  const norm = (v) => v.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const find = () => {
-    const q = norm(input.value.trim());
-    let rows = airList.filter((a) => mode === "origin" || a[0] !== trip.origin);
-    if (q)
-      rows = rows
-        .filter((a) => norm([a[0], a[1], a[5]].join(" ")).includes(q))
-        .sort(
-          (a, b) =>
-            Number(b[0] === q.toUpperCase()) -
-              Number(a[0] === q.toUpperCase()) ||
-            Number(norm(b[1]).startsWith(q)) - Number(norm(a[1]).startsWith(q)),
-        );
-    else
-      rows = ["JFK", "YYZ", "LHR", "DEL", "SYD", "HND", "GRU", "NBO"]
-        .map((c) => airports.get(c))
-        .filter((a) => a && (mode === "origin" || a[0] !== trip.origin));
-    $("#air-results").innerHTML =
-      rows
-        .slice(0, 16)
-        .map((a) =>
-          btn(
-            mode === "origin" ? "pick-origin" : "pick-destination",
-            "<span><b>" +
-              esc(a[1]) +
-              ", " +
-              esc(regionName(a[2])) +
-              "</b><small>" +
-              esc(a[5]) +
-              "</small></span><code>" +
-              a[0] +
-              "</code>",
-            "option",
-            'data-id="' + a[0] + '"',
-          ),
-        )
-        .join("") || "<p>No matching airport. Try another nearby city.</p>";
-  };
-  input.oninput = find;
-  find();
-  input.focus();
+}
+
+function setupSearch(id, { departure = false, kind, inline = false } = {}) {
+  const input = document.getElementById(id);
+  const wrapper = input.closest(".location-search");
+  const panel = wrapper.querySelector(".locations");
+  const scope = panel.querySelector(".location-scope");
+  const results = panel.querySelector(".option-list");
+  const originalHint = input.placeholder;
+  const originalLabel = input.getAttribute("aria-label");
+  let country = null;
+
+  function render() {
+    const query = input.value.trim();
+    const matches = directory.search(query, {
+      country: country?.code,
+      origin: trip.origin,
+      departure,
+    });
+    let html = "";
+    if (!query && !country && kind) {
+      html +=
+        '<div class="search-group">Destination guides</div>' +
+        destinations
+          .filter((d) => d.airport !== trip.origin)
+          .map((d) =>
+            btn(
+              "book-destination",
+              "<span><b>" +
+                esc(d.city) +
+                "</b><small>" +
+                esc(d.country) +
+                "</small></span>" +
+                icon("arrow-up-right", 16),
+              "option",
+              'data-id="' + d.id + '" data-kind="' + kind + '"',
+            ),
+          )
+          .join("");
+    }
+    if (matches.countries.length) {
+      const countries = query
+        ? matches.countries.slice(0, 5)
+        : matches.countries;
+      html +=
+        '<div class="search-group">Countries &amp; territories</div>' +
+        countries.map(countryOption).join("");
+    }
+    if (matches.places.length) {
+      const rows = country ? matches.places : matches.places.slice(0, 16);
+      if (!country)
+        html += '<div class="search-group">Cities &amp; airports</div>';
+      html += rows.map((p) => placeOption(p, departure, kind)).join("");
+    }
+    if (!html) {
+      html =
+        '<p class="no-results" role="status">' +
+        (country && !query
+          ? "Your departure airport is the only one listed here. Choose a different departure or destination."
+          : country
+            ? "No match here. Try another city or airport, or return to all countries."
+            : "No matches. Try a country, city or three-letter airport code.") +
+        "</p>";
+    }
+    results.innerHTML = html;
+    results.scrollTop = 0;
+  }
+
+  function selectCountry(selected, showResults = true) {
+    country = selected;
+    scope.innerHTML = selected
+      ? '<button class="text-btn" type="button" data-back>' +
+        icon("arrow-left", 15) +
+        "All countries</button><strong>" +
+        esc(selected.name) +
+        "</strong>"
+      : "";
+    input.value = "";
+    input.placeholder = selected ? "Search cities or airports" : originalHint;
+    input.setAttribute(
+      "aria-label",
+      selected
+        ? "Search cities or airports in " + selected.name
+        : originalLabel,
+    );
+    if (showResults) {
+      render();
+      input.focus({ preventScroll: true });
+    }
+  }
+
+  function open() {
+    if (!panel.hidden) return;
+    render();
+    panel.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  }
+  function close() {
+    if (!inline) return;
+    panel.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+  }
+
+  panel.addEventListener("click", (event) => {
+    const countryBtn = event.target.closest("[data-country]");
+    if (countryBtn) {
+      selectCountry(
+        directory.countries.find((c) => c.code === countryBtn.dataset.country),
+      );
+    } else if (event.target.closest("[data-back]")) {
+      selectCountry(null);
+    } else if (event.target.closest("[data-action]") && inline) {
+      close();
+      selectCountry(null, false);
+    }
+  });
+  input.addEventListener("input", () => (panel.hidden ? open() : render()));
+  wrapper.addEventListener("keydown", (event) => {
+    if (event.isComposing) return;
+    if (event.key === "Escape" && inline && !panel.hidden) {
+      event.preventDefault();
+      input.focus({ preventScroll: true });
+      close();
+      return;
+    }
+    if (event.key === "Enter" && event.target === input) {
+      event.preventDefault();
+      open();
+      results.querySelector("button")?.click();
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    open();
+    const options = [...results.querySelectorAll("button")];
+    const next =
+      options.indexOf(event.target) + (event.key === "ArrowDown" ? 1 : -1);
+    (options[next] || input).focus();
+  });
+  if (inline) {
+    input.addEventListener("click", open);
+    wrapper.querySelector(".browse").onclick = () => {
+      if (panel.hidden) {
+        input.focus();
+        open();
+      } else close();
+    };
+    wrapper.addEventListener("focusout", (event) => {
+      if (event.relatedTarget && !wrapper.contains(event.relatedTarget))
+        close();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!wrapper.contains(event.target)) close();
+    });
+  } else {
+    render();
+    input.focus();
+  }
+}
+function airportSearch(kind) {
+  const title = kind ? "Where are you going?" : "Where are you leaving from?";
+  dialog(closeBtn() + "<h2>" + title + "</h2>" + locationSearch("air-search"));
+  setupSearch("air-search", { departure: !kind, kind });
 }
 function edit(action) {
   switch (action) {
@@ -576,37 +731,6 @@ function edit(action) {
       );
       break;
   }
-}
-function choose(kind = "Flights") {
-  dialog(
-    closeBtn() +
-      '<div class="eyebrow">BOOKING DESK</div><h2>Where are you going?</h2><p>Choose a destination to compare ' +
-      esc(kind.toLowerCase()) +
-      ' for your travel dates.</p><div class="option-list">' +
-      destinations
-        .filter((d) => d.airport !== trip.origin)
-        .map((d) =>
-          btn(
-            "book-destination",
-            "<span><b>" +
-              esc(d.city) +
-              "</b><small>" +
-              esc(d.country) +
-              "</small></span>" +
-              icon("arrow-up-right", 16),
-            "option",
-            'data-id="' + d.id + '" data-kind="' + kind + '"',
-          ),
-        )
-        .join("") +
-      "</div>" +
-      btn(
-        "custom",
-        "Search worldwide " + icon("search", 16),
-        "outline",
-        'data-kind="' + kind + '"',
-      ),
-  );
 }
 function openDetail(
   d,
@@ -919,7 +1043,6 @@ function calendarFile() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-let customKind = null;
 function scrollToEl(id) {
   if (dlg.open) dlg.close();
   document.getElementById(id).scrollIntoView({
@@ -966,11 +1089,7 @@ document.addEventListener("click", (e) => {
       edit(action);
       break;
     case "origin":
-      airportSearch("origin");
-      break;
-    case "custom":
-      customKind = kind || null;
-      airportSearch("destination");
+      airportSearch(null);
       break;
     case "pick-origin":
       trip.origin = id;
@@ -980,10 +1099,10 @@ document.addEventListener("click", (e) => {
       break;
     case "pick-destination":
       openDetail(
-        destinationForAirport(airports.get(id)),
+        resolveDestination(id, airports),
         trip,
-        customKind ? "Book" : "Itinerary",
-        customKind || "Flights",
+        kind ? "Book" : "Itinerary",
+        kind || "Flights",
       );
       break;
     case "plan":
@@ -998,7 +1117,7 @@ document.addEventListener("click", (e) => {
       scrollToEl("explore");
       break;
     case "booking":
-      choose(kind || "Flights");
+      airportSearch(kind || "Flights");
       break;
     case "book-destination":
       openDetail(d, trip, "Book", kind);
