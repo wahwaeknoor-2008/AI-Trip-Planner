@@ -1,6 +1,6 @@
 # AI-Trip-Planner · Wayfar
 
-Wayfar is a responsive trip planner for travelers who want to start with a departure airport and a total budget. It searches 240 countries and territories and 4,009 airports, and recommends trips from 18 destination guides.
+Wayfar is a responsive trip planner for travelers who want to start with a departure airport and a total budget. It searches 240 countries and territories and 4,009 airports, and ranks options across the entire directory, including 18 destination guides.
 
 ## GitHub Pages
 
@@ -24,8 +24,8 @@ Open http://localhost:3000. Use `npm run dev` for the Vite development server an
 
 ## Plan a trip
 
-1. Pick a departure airport, dates, total party budget and number of adults. Choose a display currency from the header.
-2. Add interests or pacing under Preferences. Find my trip ranks affordable destinations first and shows the smallest shortfall if none fit. To pick your own destination, search by country, city or airport on the homepage. Select a country to browse all its arrival options. Where a trip uses an airport across a border, the planner shows the airport and spells out the extra transfer.
+1. Search for a destination or leave the field blank for worldwide suggestions. Select a country to compare all its arrivals, or pick a city or airport to open an itinerary. Try **Italy or Greece**, **5 nights in Japan for 2** or **beaches in Europe under $2,000**. The search recognizes these English patterns, selected travel styles and explicit numeric constraints.
+2. Set the departure airport and choose a currency. Dates, total budget and number of adults share one editor. **Find trips** ranks affordable options first. **Advanced filters** narrows results by region, style, budget and maximum one-way airport distance. Style tags cover the guides and selected popular cities. Choose **All trips** to include untagged places. Interests help rank guides and personalize itineraries. Sort results by best match, lowest total or shortest distance. Cross-border arrivals require a separate onward transfer.
 3. Open a destination to see an itinerary and itemized budget. Generate itinerary uses the trip brief to select nearby sights, group close stops and adjust the pace. Place links provide context for the stops. Download an all-day calendar or save a trip on this device.
 4. The booking desk lets you search the same countries and opens provider searches for flights, hotels, cars, cruises and activities. Travelers complete checkout with the provider. Cruise providers require selection of a sailing region, port and dates on their site. Provider currency, inventory, fees and availability can differ from estimates.
 

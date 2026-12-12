@@ -52,7 +52,14 @@ export function estimate(trip, d, airports) {
   const flights = from[0] === to[0] ? 0 : Math.round(128 + km * 0.069) * guests;
   const stay = d.room * nights * Math.ceil(guests / 2);
   const daily = d.daily * (nights + 1) * guests;
-  return { flights, stay, daily, total: flights + stay + daily, nights };
+  return {
+    km: Math.round(km),
+    flights,
+    stay,
+    daily,
+    total: flights + stay + daily,
+    nights,
+  };
 }
 const intents = {
   Coastal: /beach|sea\b|coast|waterfront|ocean|swim|harbou?r|surf/i,
@@ -60,7 +67,13 @@ const intents = {
   Outdoors: /natur|hik(e|ing)|trail|forest|mountain|outdoor|wildlife/i,
   "City breaks": /city|cities|nightlife|urban|shopping|food|market/i,
 };
-export function recommend(trip, catalog, airports, affinity = {}) {
+export function recommend(
+  trip,
+  catalog,
+  airports,
+  affinity = {},
+  { sort = "best", priority = () => 0 } = {},
+) {
   const words = (trip.brief || "").toLowerCase().match(/[\p{L}]{4,}/gu) || [];
   return catalog
     .filter((d) => d.airport !== trip.origin)
@@ -78,11 +91,18 @@ export function recommend(trip, catalog, airports, affinity = {}) {
       return { d, cost, preference };
     })
     .sort((a, b) => {
-      const delta = a.cost.total - b.cost.total;
-      if (a.cost.total <= trip.budget !== b.cost.total <= trip.budget)
-        return delta;
-      if (a.cost.total > trip.budget) return delta;
-      return b.preference - a.preference || delta;
+      const price = a.cost.total - b.cost.total;
+      const distance = a.cost.km - b.cost.km;
+      if (sort === "distance") return distance || price;
+      if (
+        sort === "price" ||
+        a.cost.total > trip.budget ||
+        b.cost.total > trip.budget
+      )
+        return price || distance;
+      return (
+        b.preference - a.preference || priority(b.d) - priority(a.d) || price
+      );
     });
 }
 export function itinerary(trip, d) {

@@ -1,12 +1,23 @@
 import "./style.css";
 import airList from "../public/airports.json";
 import { getItinerary, getAffinity, getRates } from "./services.js";
+import {
+  defaultFilters,
+  regionNames,
+  searchTrips,
+  parseSearch,
+} from "./search.js";
 import { createDirectory } from "./locations.js";
 import { icon } from "./icons.js";
-import { airportCity, destinations, styles, resolveDestination } from "./catalog.js";
+import {
+  gateways,
+  airportCity,
+  destinations,
+  styles,
+  resolveDestination,
+} from "./catalog.js";
 import {
   estimate,
-  recommend,
   itinerary,
   bookingLinks,
   dateAfter,
@@ -61,17 +72,18 @@ const trip = {
   end: dateAfter(today(), 52),
   guests: 1,
   budget: 2500,
-  style: "All trips",
-  brief: "",
+  ...defaultFilters(),
 };
 let affinity = {},
   affinityBrief = "";
 const airports = new Map(airList.map((a) => [a[0], a]));
 const directory = createDirectory(airports);
+const pageSize = 9;
 let saved = stored("wayfar-saved", []),
   slide = 0,
-  filter = "All trips",
-  showAll = false,
+  search = { sort: "best" },
+  destinationInput,
+  visibleCount = pageSize,
   ranked = false,
   active = null,
   session = 0;
@@ -99,14 +111,9 @@ const serviceIcons = {
   Activities: "tickets",
 };
 const heroSlides = [
-  ["manarola", "Manarola, Italy", "Cinque Terre", "44.107° N, 9.728° E"],
-  ["kyoto", "Kyoto, Japan", "Higashiyama", "35.000° N, 135.780° E"],
-  [
-    "cape-town",
-    "Cape Town, South Africa",
-    "Cape Peninsula",
-    "33.925° S, 18.424° E",
-  ],
+  ["manarola", "Manarola, Italy", "Cinque Terre"],
+  ["kyoto", "Kyoto, Japan", "Higashiyama"],
+  ["cape-town", "Cape Town, South Africa", "Cape Peninsula"],
 ];
 const app = $("#app"),
   dlg = $("#dialog");
@@ -165,46 +172,36 @@ function header() {
   );
 }
 function hero() {
-  return (
-    '<section class="hero"><div class="intro"><div class="eyebrow"><span class="rule"></span> INDEPENDENT TRIP PLANNER</div><h1>Where to<br><em>next?</em></h1><div class="sky-trail" aria-hidden="true"><span></span>' +
-    icon("plane", 33) +
-    "</div><p>Pick a destination, or set a budget to see where you could go.</p>" +
-    locationSearch("destination-search", true) +
-    '</div><div class="hero-photo" id="hero-photo"></div></section>'
-  );
+  return `<section class="hero">
+    <div class="intro" id="planner">
+      <div class="eyebrow"><span class="rule"></span>Trip planner</div>
+      <div class="headline"><h1>Where to <em>next?</em></h1>
+        <div class="sky-trail" aria-hidden="true"><span></span>${icon("plane", 29)}</div>
+      </div>
+      <p>Search a destination or leave it open for ideas.</p>
+      ${locationSearch("destination-search", true)}
+      <div class="fields" id="fields"></div>
+    </div>
+    <div class="hero-photo" id="hero-photo"></div>
+  </section>`;
 }
 function photo() {
-  const [id, name, area, coords] = heroSlides[slide];
+  const [id, name, area] = heroSlides[slide];
+  const d = destinations.find((item) => item.id === id);
   $("#hero-photo").innerHTML =
-    '<img class="fade" src="' +
-    img({ image: id }) +
-    '" alt="' +
-    name +
-    ' landscape"><div class="photo-shade"></div><div class="photo-num"><span></span> ' +
-    String(slide + 1).padStart(2, "0") +
-    ' / 03</div><div class="caption"><small>' +
-    icon("map-pin", 13) +
-    " " +
-    area +
-    "</small><strong>" +
-    name +
-    "</strong><span>" +
-    coords +
-    '</span></div><div class="slide-buttons">' +
-    btn(
-      "prev",
-      icon("chevron-left", 18),
-      "round",
-      'aria-label="Previous photograph"',
-    ) +
-    btn(
-      "next",
-      icon("chevron-right", 18),
-      "round",
-      'aria-label="Next photograph"',
-    ) +
-    "</div>";
+    `<img class="fade" src="${img(d)}" alt="${name} landscape">
+    <div class="photo-shade"></div>
+    <div class="photo-num"><span></span> 0${slide + 1} / 0${heroSlides.length}</div>
+    <button class="caption" data-action="detail" data-id="${id}" aria-label="Plan a trip to ${name}">
+      <small>${icon("map-pin", 14)} ${area}</small>
+      <strong>${name} ${icon("arrow-up-right", 19)}</strong>
+    </button>
+    <div class="slide-buttons">
+      ${btn("prev", icon("chevron-left", 18), "round", 'aria-label="Previous photograph"')}
+      ${btn("next", icon("chevron-right", 18), "round", 'aria-label="Next photograph"')}
+    </div>`;
 }
+
 function field(action, label, val, ic) {
   return btn(
     action,
@@ -216,19 +213,6 @@ function field(action, label, val, ic) {
       "</strong></span>" +
       icon("chevron-down", 13),
     "field",
-  );
-}
-function planner() {
-  return (
-    '<section class="planner" id="planner"><div class="plan-head"><h2>' +
-    icon("route", 24) +
-    " Trip planner</h2>" +
-    btn(
-      "preferences",
-      icon("sliders-horizontal", 15) + " Preferences",
-      "text-btn",
-    ) +
-    '</div><div class="fields" id="fields"></div></section>'
   );
 }
 function fields() {
@@ -253,22 +237,22 @@ function fields() {
       trip.guests + " adult" + (trip.guests === 1 ? "" : "s"),
       "users",
     ) +
-    btn("plan", "Find my trip " + icon("arrow-right", 17), "primary");
+    btn(
+      "preferences",
+      icon("sliders-horizontal", 16) +
+        " Advanced filters" +
+        (activeFilters().length ? " (" + activeFilters().length + ")" : ""),
+      "text-btn advanced",
+    ) +
+    btn("plan", "Find trips " + icon("arrow-right", 18), "primary");
 }
 function shell() {
   app.innerHTML =
     header() +
     '<main id="top">' +
     hero() +
-    planner() +
-    '<section id="explore"><div class="section-head"><div><div class="eyebrow"><span class="rule"></span> DESTINATION GUIDE</div><h2 id="guide-title"></h2></div>' +
-    btn(
-      "all",
-      "Explore all " + icon("arrow-up-right", 16),
-      "outline",
-      'id="explore-all"',
-    ) +
-    '</div><div class="filters" id="filters"></div><p id="summary" aria-live="polite"></p><div id="cards" class="cards"></div></section><section class="desk" id="desk"><div><div class="eyebrow"><span class="rule"></span> BOOKING DESK</div><h2>Piece it all together.</h2><p>Compare your options and finish your booking with the provider.</p></div><div class="service-grid">' +
+    '<section id="explore"><div class="section-head"><h2 id="guide-title"></h2><div id="result-tools"></div>' +
+    '</div><div class="filters" id="filters"></div><div id="summary" aria-live="polite"></div><div id="cards" class="cards"></div><div id="more"></div></section><section class="desk" id="desk"><div><div class="eyebrow"><span class="rule"></span> BOOKING DESK</div><h2>Piece it all together.</h2><p>Compare your options and finish your booking with the provider.</p></div><div class="service-grid">' +
     Object.entries(serviceIcons)
       .map(([k, ic]) =>
         btn(
@@ -282,7 +266,7 @@ function shell() {
     '</div></section></main><footer><b>wayfar.</b><a href="./credits.html">Image credits</a>' +
     btn("top", "Back to top ↑", "text-btn") +
     "</footer>";
-  setupSearch("destination-search", { inline: true });
+  destinationInput = setupSearch("destination-search", { inline: true });
   photo();
   fields();
   guide();
@@ -317,98 +301,176 @@ function markSaved(d, t, days) {
   notify(found ? "Trip removed from saved trips" : "Trip saved on this device");
   guide();
 }
-function guide() {
-  const list = ranked
-    ? recommend(
-        trip,
-        destinations,
-        airports,
-        trip.brief === affinityBrief ? affinity : {},
-      ).map((v) => v.d)
-    : destinations;
-  const matches = list.filter(
-    (d) => filter === "All trips" || d.style === filter,
+function bookmark(d) {
+  const marked = isSaved(d, trip);
+  return btn(
+    "heart",
+    icon("bookmark", 17),
+    "bookmark " + (marked ? "marked" : ""),
+    `aria-label="Save trip to ${esc(d.city)}" aria-pressed="${marked}" data-id="${esc(d.id)}"`,
   );
-  $("#guide-title").innerHTML = ranked
-    ? "Your trip matches"
-    : "Find your next <em>escape.</em>";
+}
+function featureCard(d) {
+  const cost = estimate(trip, d, airports);
+  return `<article class="card">
+    <button class="card-link" data-action="detail" data-id="${d.id}" aria-label="Plan a trip to ${esc(d.city)}">
+      <img loading="lazy" src="${img(d)}" alt="${esc(d.city)}">
+      <span class="card-shade"></span>
+      <span class="card-type">${icon(categoryIcons[d.style], 12)}${d.style}</span>
+      <span class="card-caption"><small>${esc(d.country)}</small><strong>${esc(d.city)}</strong></span>
+    </button>
+    ${bookmark(d)}
+    <div class="card-info"><span>${cash(cost.total)} est. total</span><small>${stayLabel(cost.nights)}</small></div>
+  </article>`;
+}
+const stayLabel = (nights) => nights + (nights === 1 ? " night" : " nights");
+function resultRow({ d, cost }) {
+  const over = cost.total > trip.budget;
+  const route = trip.origin + " → " + d.airport;
+  const onward = gateways.some((g) => g.id === d.id);
+  return `<article class="result-row">
+    <button class="result-main" data-action="detail" data-id="${esc(d.id)}">
+      ${d.image ? `<img loading="lazy" src="${img(d)}" alt="">` : `<span class="iata">${d.airport}</span>`}
+      <span class="result-city"><strong>${esc(d.city)}</strong><small>${esc(d.country)}</small></span>
+      <span class="route"><b>${route}</b><small>${cost.km.toLocaleString("en")} km${onward ? " · onward travel" : ""}</small></span>
+      <span class="price"><strong>${cash(cost.total)}</strong><small class="${over ? "over" : ""}">${over ? cash(cost.total - trip.budget) + " over" : "In budget"}</small></span>
+      ${icon("chevron-right", 17)}
+    </button>${bookmark(d)}
+  </article>`;
+}
+function activeFilters() {
+  return [
+    trip.region,
+    trip.maxKm ? "Up to " + trip.maxKm.toLocaleString("en") + " km" : "",
+    trip.withinBudget ? "Within budget" : "",
+    trip.style !== "All trips" ? trip.style : "",
+    trip.brief ? "Interests" : "",
+  ].filter(Boolean);
+}
+function guide() {
+  const actions = $("#result-tools");
+  const list = $("#cards");
+  const more = $("#more");
+  const summary = $("#summary");
   $("#filters").innerHTML = styles
     .map((k) =>
       btn(
         "filter",
         icon(categoryIcons[k], 14) + k,
-        "chip " + (k === filter ? "active" : ""),
-        'data-id="' + k + '" aria-pressed="' + (k === filter) + '"',
+        "chip " + (trip.style === k ? "active" : ""),
+        `data-id="${k}" aria-pressed="${k === trip.style}"`,
       ),
     )
     .join("");
-  $("#summary").textContent = ranked
-    ? matches.filter((d) => estimate(trip, d, airports).total <= trip.budget)
-        .length +
-      " of " +
-      matches.length +
-      " match your " +
-      cash(trip.budget) +
-      " budget for " +
-      trip.guests +
-      " adult" +
-      (trip.guests === 1 ? "" : "s") +
-      ". Prices are planning estimates."
-    : "";
-  $("#explore-all").innerHTML = showAll
-    ? "Show fewer " + icon("chevron-left", 15)
-    : "Explore all " + icon("arrow-up-right", 15);
-  $("#cards").innerHTML = (showAll ? matches : matches.slice(0, 3))
-    .map((d) => {
-      const cost = estimate(trip, d, airports);
-      return (
-        '<article class="card"><button class="card-link" data-action="detail" data-id="' +
-        d.id +
-        '" aria-label="Plan a trip to ' +
-        esc(d.city) +
-        '">' +
-        (d.image
-          ? '<img loading="lazy" src="' +
-            img(d) +
-            '" alt="' +
-            esc(d.city) +
-            '">'
-          : '<div class="airport-art"><b>' +
-            d.airport +
-            "</b>" +
-            icon("plane", 42) +
-            "</div>") +
-        '<span class="card-shade"></span><span class="card-type">' +
-        icon(categoryIcons[d.style], 12) +
-        d.style +
-        '</span><span class="card-caption"><small>' +
-        esc(d.country) +
-        "</small><strong>" +
-        esc(d.city) +
-        "</strong></span></button>" +
-        btn(
-          "heart",
-          icon("bookmark", 17),
-          "bookmark " + (isSaved(d, trip) ? "marked" : ""),
-          'aria-label="Toggle saved trip to ' +
-            esc(d.city) +
-            '" aria-pressed="' +
-            isSaved(d, trip) +
-            '" data-id="' +
-            d.id +
-            '"',
-        ) +
-        '<div class="card-info"><span>' +
-        cash(cost.total) +
-        " est. total</span><small>" +
-        (ranked && cost.total > trip.budget
-          ? "Over budget"
-          : daysBetween(trip.start, trip.end) + " nights") +
-        "</small></div></article>"
-      );
-    })
-    .join("");
+  if (!ranked) {
+    $("#guide-title").textContent = "Trip inspiration";
+    actions.innerHTML = btn(
+      "all",
+      "Explore all " + icon("arrow-up-right", 16),
+      "outline",
+    );
+    list.className = "cards";
+    list.innerHTML = destinations
+      .filter((d) => d.image && d.airport !== trip.origin)
+      .slice(0, 3)
+      .map(featureCard)
+      .join("");
+    summary.textContent = "";
+    more.innerHTML = "";
+    return;
+  }
+  const matches = searchTrips(directory, airports, trip, {
+    ...search,
+    affinity: trip.brief === affinityBrief ? affinity : {},
+  });
+  const title = directory.countries.find(
+    (c) => c.name.toLowerCase() === search.query.toLowerCase(),
+  )?.name;
+  const place = [title || search.query, search.countryName]
+    .filter(Boolean)
+    .join(", ");
+  $("#guide-title").textContent = place || trip.region || "Your trip matches";
+  actions.innerHTML =
+    btn("preferences", icon("sliders-horizontal", 15) + " Filters", "outline") +
+    `<select id="sort" aria-label="Sort trips">
+      <option value="best">Best match</option>
+      <option value="price">Lowest cost</option>
+      <option value="distance">Shortest distance</option>
+    </select>`;
+  $("#sort").value = search.sort;
+  $("#sort").onchange = (e) => {
+    search.sort = e.target.value;
+    visibleCount = pageSize;
+    guide();
+    $("#sort").focus({ preventScroll: true });
+  };
+  const n = matches.length;
+  const facts = [
+    trip.origin,
+    stayLabel(daysBetween(trip.start, trip.end)),
+    trip.guests + " adult" + (trip.guests === 1 ? "" : "s"),
+    cash(trip.budget) + " budget",
+    ...activeFilters().filter(
+      (v) => v !== trip.style && v !== $("#guide-title").textContent,
+    ),
+  ];
+  summary.innerHTML = `<div><b>${n.toLocaleString("en")} ${n === 1 ? "option" : "options"}</b> from ${esc(facts.join(" · "))} · Estimated totals</div>
+    <div class="summary-buttons">${btn("top", "Edit trip", "text-btn")} ${btn("reset", "Clear search", "text-btn")}</div>`;
+  const suggestion =
+    !n &&
+    !directory.search(search.query, { country: search.country }).places.length
+      ? directory.suggest(search.query, {
+          country: search.country,
+          origin: trip.origin,
+        })
+      : null;
+  list.className = "result-list";
+  list.innerHTML = n
+    ? matches.slice(0, visibleCount).map(resultRow).join("")
+    : `<div class="empty"><h3>No trips match this search</h3>
+      <p>${activeFilters().length ? "Try a wider area, a different travel style or a higher budget." : "Check the spelling or choose another destination or departure airport."}</p>
+      ${suggestion ? btn("correct", "Did you mean " + esc(suggestion) + "?", "outline", 'data-name="' + esc(suggestion) + '"') : activeFilters().length ? btn("reset-filters", "Remove filters", "outline") : btn("top", "Edit search", "outline")}</div>`;
+  more.innerHTML =
+    (n > visibleCount
+      ? btn(
+          "more",
+          "Show " +
+            Math.min(pageSize, n - visibleCount) +
+            " more " +
+            icon("chevron-down", 15),
+          "outline",
+        )
+      : "") +
+    (n
+      ? "<p>Estimated totals for your whole group include return flights, stays and daily costs. Distances are one way to the arrival airport. Check live prices with providers.</p>"
+      : "");
 }
+
+function runSearch() {
+  const { query, changes, error } = destinationInput.read();
+  if (error) {
+    notify(error);
+    return;
+  }
+  const { nights, ...updates } = changes;
+  Object.assign(trip, updates);
+  if (nights) trip.end = dateAfter(trip.start, nights);
+  destinationInput.setQuery(query);
+  const country = destinationInput.country;
+  search = {
+    query,
+    country: country?.code,
+    countryName: country?.name,
+    sort: "best",
+  };
+  ranked = true;
+  visibleCount = pageSize;
+  fields();
+  guide();
+  matchBrief();
+  scrollToEl("explore");
+}
+
 function form(title, body, action = "apply", label = "Apply changes") {
   dialog(
     closeBtn() +
@@ -427,10 +489,11 @@ function form(title, body, action = "apply", label = "Apply changes") {
 }
 function locationSearch(id, inline = false) {
   return `<div class="location-search${inline ? " inline-search" : ""}">
+    ${inline ? '<div class="selected-country"></div>' : ""}
     <div class="search-line">
       ${icon("search", 19)}
       <input type="search" id="${id}" aria-label="Search countries, cities or airports"
-        placeholder="Country, city or airport" autocomplete="off" spellcheck="false"
+        placeholder="${inline ? "Country, city, airport or trip idea" : "Country, city or airport"}" maxlength="160" autocomplete="off" spellcheck="false"
         aria-controls="${id}-results" aria-expanded="${!inline}" />
       ${inline ? '<button type="button" aria-label="Browse countries" class="browse">' + icon("chevron-down", 18) + "</button>" : ""}
     </div>
@@ -486,6 +549,9 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
   const originalLabel = input.getAttribute("aria-label");
   let country = null;
 
+  function read() {
+    return parseSearch(input.value, currency, rates, directory);
+  }
   function render() {
     const query = input.value.trim();
     const matches = directory.search(query, {
@@ -494,6 +560,39 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
       departure,
     });
     let html = "";
+    if (inline && query) {
+      const parsed = read();
+      if (
+        parsed.error ||
+        Object.keys(parsed.changes).length ||
+        !parsed.query ||
+        /\s+or\s+/i.test(query)
+      ) {
+        results.innerHTML = parsed.error
+          ? `<p class="no-results" role="status">${esc(parsed.error)}</p>`
+          : btn(
+              "search-phrase",
+              `${icon("search", 16)}<span><b>Search for “${esc(query)}”</b><small>Compare trips with these preferences</small></span>${icon("arrow-right", 16)}`,
+              "option",
+            );
+        return;
+      }
+    }
+    if (!query && !country && inline) {
+      html +=
+        `<div class="search-group">Try a search</div>` +
+        [
+          "Beaches in Europe under " +
+            Math.round(2000 * rates[currency]).toLocaleString("en"),
+          "5 nights in Japan for 2",
+          "Italy or Greece",
+        ]
+          .map(
+            (idea) =>
+              `<button type="button" class="option idea" data-idea="${esc(idea)}">${icon("search", 15)} ${esc(idea)}</button>`,
+          )
+          .join("");
+    }
     if (!query && !country && kind) {
       html +=
         '<div class="search-group">Destination guides</div>' +
@@ -529,14 +628,25 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
       html += rows.map((p) => placeOption(p, departure, kind)).join("");
     }
     if (!html) {
-      html =
-        '<p class="no-results" role="status">' +
-        (country && !query
-          ? "Your departure airport is the only one listed here. Choose a different departure or destination."
-          : country
-            ? "No match here. Try another city or airport, or return to all countries."
-            : "No matches. Try a country, city or three-letter airport code.") +
-        "</p>";
+      const suggestion = directory.suggest(query, {
+        country: country?.code,
+        origin: trip.origin,
+        departure,
+      });
+      html = suggestion
+        ? btn(
+            "suggest",
+            "Did you mean " + esc(suggestion) + "?",
+            "option suggestion",
+            'data-name="' + esc(suggestion) + '"',
+          )
+        : '<p class="no-results" role="status">' +
+          (country && !query
+            ? "Your departure airport is the only one listed here. Choose a different departure or destination."
+            : country
+              ? "No match here. Try another city or airport, or return to all countries."
+              : "No matches. Try a country, city or three-letter airport code.") +
+          "</p>";
     }
     results.innerHTML = html;
     results.scrollTop = 0;
@@ -551,6 +661,17 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
         esc(selected.name) +
         "</strong>"
       : "";
+    if (inline) {
+      wrapper.querySelector(".selected-country").innerHTML = selected
+        ? `<button type="button" class="chip" aria-label="Remove ${esc(selected.name)}">${esc(selected.name)} ${icon("x", 13)}</button>`
+        : "";
+      if (selected)
+        scope.innerHTML += btn(
+          "compare",
+          "Compare all " + icon("arrow-right", 14),
+          "text-btn compare",
+        );
+    }
     input.value = "";
     input.placeholder = selected ? "Search cities or airports" : originalHint;
     input.setAttribute(
@@ -585,7 +706,18 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
       );
     } else if (event.target.closest("[data-back]")) {
       selectCountry(null);
-    } else if (event.target.closest("[data-action]") && inline) {
+    } else if (event.target.closest('[data-action="suggest"]')) {
+      input.value = event.target.closest("[data-name]").dataset.name;
+      render();
+      input.focus();
+    } else if (event.target.closest("[data-idea]")) {
+      Object.assign(trip, defaultFilters());
+      input.value = event.target.closest("[data-idea]").dataset.idea;
+      runSearch();
+    } else if (
+      event.target.closest('[data-action="pick-destination"]') &&
+      inline
+    ) {
       close();
       selectCountry(null, false);
     }
@@ -602,7 +734,9 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
     if (event.key === "Enter" && event.target === input) {
       event.preventDefault();
       open();
-      results.querySelector("button")?.click();
+      const option = results.querySelector("button");
+      if (inline && (!input.value.trim() || !option)) runSearch();
+      else option?.click();
       return;
     }
     if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -615,6 +749,12 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
   });
   if (inline) {
     input.addEventListener("click", open);
+    wrapper.querySelector(".selected-country").onclick = () => {
+      selectCountry(null, false);
+      input.focus();
+      if (panel.hidden) open();
+      else render();
+    };
     wrapper.querySelector(".browse").onclick = () => {
       if (panel.hidden) {
         input.focus();
@@ -628,6 +768,20 @@ function setupSearch(id, { departure = false, kind, inline = false } = {}) {
     document.addEventListener("pointerdown", (event) => {
       if (!wrapper.contains(event.target)) close();
     });
+    return {
+      read,
+      get country() {
+        return country;
+      },
+      setQuery(value) {
+        input.value = value;
+        close();
+      },
+      reset() {
+        selectCountry(null, false);
+        close();
+      },
+    };
   } else {
     render();
     input.focus();
@@ -638,73 +792,85 @@ function airportSearch(kind) {
   dialog(closeBtn() + "<h2>" + title + "</h2>" + locationSearch("air-search"));
   setupSearch("air-search", { departure: !kind, kind });
 }
+function markDuration() {
+  const f = $("#edit");
+  const days = daysBetween(f.start.value, f.end.value);
+  for (const button of f.querySelectorAll("[data-nights]")) {
+    const selected = Number(button.dataset.nights) === days;
+    button.setAttribute("aria-pressed", selected);
+    button.classList.toggle("active", selected);
+  }
+}
 function edit(action) {
   switch (action) {
     case "dates":
+    case "guests":
+    case "budget": {
+      const budget = Math.max(1, Math.round(trip.budget * rates[currency]));
       form(
-        "Travel dates",
-        '<label>Departure<input type="date" name="start" required min="' +
-          today() +
-          '" value="' +
-          trip.start +
-          '"></label><label>Return<input type="date" name="end" min="' +
-          dateAfter(trip.start, 1) +
-          '" max="' +
-          dateAfter(trip.start, 30) +
-          '" required value="' +
-          trip.end +
-          '"></label><p>Plan a getaway of 1 to 30 nights.</p>',
-        "dates",
+        "Trip details",
+        `<div class="pair">
+          <label>Departure<input type="date" name="start" required min="${today()}" value="${trip.start}"></label>
+          <label>Return<input type="date" name="end" required min="${dateAfter(trip.start, 1)}" max="${dateAfter(trip.start, 30)}" value="${trip.end}"></label>
+        </div>
+        <div class="durations">
+          ${[3, 5, 7, 14].map((n) => btn("duration", stayLabel(n), "chip", `data-nights="${n}"`)).join("")}
+        </div>
+        <p>Choose a stay of 1 to 30 nights.</p>
+        <div class="pair">
+          <label>Budget (${currency})<input type="number" name="budget" min="1" max="${Math.max(999999999, budget)}" step="1" required value="${budget}"></label>
+          <label>Adults<input type="number" name="guests" min="1" max="12" step="1" required value="${trip.guests}"></label>
+        </div>
+        <p>Use the total for everyone, including flights, rooms, meals, local transport and activities.</p>`,
+        "details",
+        "Apply changes",
       );
-      $("#edit").start.onchange = () => {
-        const f = $("#edit");
-        if (!f.start.value) return;
+      const f = $("#edit");
+      f.dataset.rate = rates[currency];
+      f.elements[action === "dates" ? "start" : action].focus();
+      f.start.onchange = () => {
+        if (!f.start.value || !f.start.validity.valid) return;
         f.end.min = dateAfter(f.start.value, 1);
         f.end.max = dateAfter(f.start.value, 30);
-        if (f.end.value < f.end.min || f.end.value > f.end.max)
-          f.end.value = dateAfter(f.start.value, 7);
+        if (!f.end.validity.valid)
+          f.end.value = dateAfter(
+            f.start.value,
+            daysBetween(trip.start, trip.end),
+          );
+        markDuration();
       };
+      f.end.onchange = markDuration;
+      markDuration();
       break;
-    case "guests":
+    }
+
+    case "preferences": {
+      const options = (values, current) =>
+        values
+          .map(
+            (v) =>
+              `<option ${v === current ? "selected" : ""}>${esc(v)}</option>`,
+          )
+          .join("");
       form(
-        "Who’s traveling?",
-        '<label>Adult travelers<input type="number" name="guests" min="1" max="12" step="1" required value="' +
-          trip.guests +
-          '"></label><p>Trip estimates cover the whole party, with up to two adults sharing a room.</p>',
-        "guests",
-      );
-      break;
-    case "budget":
-      form(
-        "Set your total budget",
-        "<label>Whole-trip budget (" +
-          currency +
-          ')<input type="number" name="budget" min="1" max="999999999" step="1" required value="' +
-          Math.round(trip.budget * rates[currency]) +
-          '"></label><p>Include round-trip flights, accommodation, meals, local transport and activities.</p>',
-        "budget",
-      );
-      break;
-    case "preferences":
-      form(
-        "Travel preferences",
-        '<label>Favorite kind of trip<select name="style">' +
-          styles
-            .map(
-              (k) =>
-                "<option " +
-                (k === trip.style ? "selected" : "") +
-                ">" +
-                k +
-                "</option>",
-            )
-            .join("") +
-          '</select></label><label>What would make this trip yours?<textarea maxlength="600" name="brief" placeholder="A relaxed pace, local markets and time by the sea…">' +
-          esc(trip.brief) +
-          "</textarea></label>",
+        "Advanced filters",
+        `<label>Region<select name="region"><option value="">Anywhere</option>${options(regionNames, trip.region)}</select></label>
+          <label>Travel style<select name="style">${options(styles, trip.style)}</select></label>
+          <label>Maximum distance from ${trip.origin} (km)
+            <input name="maxKm" type="number" min="1" max="20040" step="1" placeholder="Any distance" value="${trip.maxKm || ""}">
+          </label>
+          <label class="check-row"><input type="checkbox" name="withinBudget" ${trip.withinBudget ? "checked" : ""}>
+            Only trips within ${cash(trip.budget)}</label>
+          <label>Interests and pace <small>Optional</small>
+            <textarea name="brief" maxlength="600" placeholder="Slow mornings, local markets and live music">${esc(trip.brief)}</textarea>
+          </label>
+          ${btn("reset-filters", "Clear filters", "text-btn clear-filters")}`,
         "preferences",
+        "Show trips",
       );
       break;
+    }
+
     case "currency":
       form(
         "Display currency",
@@ -1068,7 +1234,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-action]");
   if (!b) return;
   const { action, id, kind, index } = b.dataset;
-  const d = destinations.find((v) => v.id === id);
+  const d = id && resolveDestination(id, airports);
   switch (action) {
     case "close":
       dlg.close();
@@ -1105,13 +1271,44 @@ document.addEventListener("click", (e) => {
         kind || "Flights",
       );
       break;
+    case "duration": {
+      const f = $("#edit");
+      if (!f.start.reportValidity()) return;
+      f.end.value = dateAfter(f.start.value, Number(b.dataset.nights));
+      markDuration();
+      break;
+    }
+    case "correct":
+      destinationInput.setQuery(b.dataset.name);
+      runSearch();
+      break;
+    case "compare":
+      destinationInput.setQuery("");
+      runSearch();
+      break;
+    case "search-phrase":
     case "plan":
-      matchBrief();
-      ranked = true;
-      filter = "All trips";
-      showAll = false;
+      runSearch();
+      break;
+    case "reset":
+      destinationInput.reset();
+      Object.assign(trip, defaultFilters());
+      ranked = false;
+      fields();
       guide();
-      scrollToEl("explore");
+      scrollToEl("top");
+      break;
+    case "reset-filters":
+      if (dlg.open) {
+        dlg.close();
+        Object.assign(trip, defaultFilters());
+        runSearch();
+      } else {
+        Object.assign(trip, defaultFilters());
+        visibleCount = pageSize;
+        fields();
+        guide();
+      }
       break;
     case "discover":
       scrollToEl("explore");
@@ -1123,14 +1320,29 @@ document.addEventListener("click", (e) => {
       openDetail(d, trip, "Book", kind);
       break;
     case "filter":
-      filter = id;
-      guide();
+      trip.style = id;
+      if (!ranked) runSearch();
+      else {
+        visibleCount = pageSize;
+        fields();
+        guide();
+      }
       break;
     case "all":
-      showAll = !showAll;
+      runSearch();
+      break;
+    case "more":
+      visibleCount += pageSize;
       guide();
+      $("#cards")
+        .children[visibleCount - pageSize]?.querySelector("button")
+        .focus({ preventScroll: true });
       break;
     case "detail":
+      if (trip.origin === d.airport) {
+        notify("Choose a different departure airport first.");
+        break;
+      }
       openDetail(d);
       break;
     case "heart":
@@ -1166,7 +1378,7 @@ document.addEventListener("click", (e) => {
       calendarFile();
       break;
     case "top":
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      scrollToEl("top");
       break;
   }
 });
@@ -1180,26 +1392,27 @@ document.addEventListener("submit", (e) => {
   if (f.id !== "edit") return;
   const data = Object.fromEntries(new FormData(f));
   switch (f.dataset.form) {
-    case "budget":
-      trip.budget = Number(data.budget) / rates[currency];
+    case "details":
+      trip.start = data.start;
+      trip.end = data.end;
+      trip.guests = Number(data.guests);
+      if (data.budget !== f.budget.defaultValue)
+        trip.budget = Number(data.budget) / Number(f.dataset.rate);
       break;
     case "currency":
       currency = data.currency;
       persist("wayfar-currency", currency);
       $("#currency").textContent = currency;
       break;
-    case "dates":
-      trip.start = data.start;
-      trip.end = data.end;
-      break;
-    case "guests":
-      trip.guests = Number(data.guests);
-      break;
     case "preferences":
       trip.style = data.style;
+      trip.region = data.region;
+      trip.maxKm = Number(data.maxKm);
+      trip.withinBudget = !!data.withinBudget;
       trip.brief = data.brief.trim();
-      matchBrief();
-      break;
+      dlg.close();
+      runSearch();
+      return;
   }
   dlg.close();
   fields();

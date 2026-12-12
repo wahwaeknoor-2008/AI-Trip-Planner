@@ -67,7 +67,7 @@ const hubs = new Map(
     .map((iata, index) => [iata, index]),
 );
 
-function normalize(text) {
+export function normalize(text) {
   return text
     .toLowerCase()
     .normalize("NFD")
@@ -109,6 +109,23 @@ function rankedMatches(items, query, rank) {
     .map((match) => match.item);
 }
 
+// A single missing, extra, swapped or mistyped letter. Offer a correction
+// explicitly rather than changing a traveler's destination automatically.
+function oneEdit(a, b) {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length > b.length) return oneEdit(b, a);
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length !== b.length) return a.slice(i) === b.slice(i + 1);
+  return (
+    i < a.length &&
+    (a.slice(i + 1) === b.slice(i + 1) ||
+      (a[i] === b[i + 1] &&
+        a[i + 1] === b[i] &&
+        a.slice(i + 2) === b.slice(i + 2)))
+  );
+}
+
 export function createDirectory(airports) {
   const groups = new Map();
   const places = [];
@@ -121,6 +138,7 @@ export function createDirectory(airports) {
       type,
       city,
       iata,
+      hub: hubs.has(iata),
       name,
       country: country.name,
       code,
@@ -190,5 +208,31 @@ export function createDirectory(airports) {
     }
     return { countries: matches, places: rows.filter(available) };
   }
-  return { countries, search };
+  function suggest(text, { country, origin, departure = false } = {}) {
+    const key = normalize(text);
+    if (key.length < 4) return;
+    if (!country) {
+      const candidate = countries.find((c) =>
+        c.names.some((n) => n.length >= 4 && oneEdit(key, n)),
+      );
+      if (candidate) return candidate.name;
+    }
+    const rows = country ? groups.get(country).places : places;
+    return rows.find(
+      (p) =>
+        (departure ? p.type !== "guide" : p.iata !== origin) &&
+        p.cityKey.length >= 4 &&
+        oneEdit(key, p.cityKey),
+    )?.city;
+  }
+  const names = new Set([
+    ...countries.flatMap((c) => c.names),
+    ...places.map((p) => p.cityKey),
+  ]);
+  return {
+    countries,
+    search,
+    suggest,
+    hasName: (text) => names.has(normalize(text)),
+  };
 }
