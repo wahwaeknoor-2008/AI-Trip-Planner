@@ -1,4 +1,5 @@
 import "./style.css";
+import { createStays } from "./stays.js";
 import airList from "../public/airports.json";
 import { getItinerary, getAffinity, getRates } from "./services.js";
 import {
@@ -20,6 +21,7 @@ import {
   estimate,
   itinerary,
   bookingLinks,
+  bookingAid,
   dateAfter,
   daysBetween,
   referenceRates,
@@ -147,8 +149,22 @@ function header() {
     '<header><div class="bar"><a class="brand" href="#top" aria-label="Wayfar home"><i>' +
     icon("navigation", 22) +
     '</i>wayfar<span>.</span></a><nav aria-label="Primary">' +
-    btn("discover", "Discover", "navlink selected") +
-    btn("booking", "Booking desk", "navlink") +
+    '<button type="button" data-stay="home" class="navlink selected">' +
+    icon("bed-double", 17) +
+    " Stays</button>" +
+    '<button type="button" data-stay="planner" class="navlink">' +
+    icon("route", 17) +
+    " AI trip planner</button>" +
+    ["Flights", "Cars", "Cruises"]
+      .map((k) =>
+        btn(
+          "booking",
+          icon(serviceIcons[k], 16) + k,
+          "navlink",
+          'data-kind="' + k + '"',
+        ),
+      )
+      .join("") +
     '</nav><div class="header-right">' +
     btn(
       "currency",
@@ -168,7 +184,9 @@ function header() {
       "saved-btn",
       'aria-label="Saved trips"',
     ) +
-    "</div></div></header>"
+    '<button type="button" class="my-bookings" data-stay="account" aria-label="My bookings">' +
+    icon("luggage", 17) +
+    "<span>My bookings</span></button></div></div></header>"
   );
 }
 function hero() {
@@ -249,10 +267,10 @@ function fields() {
 function shell() {
   app.innerHTML =
     header() +
-    '<main id="top">' +
+    '<main id="top"><div id="stay-root"></div><div id="planning" hidden>' +
     hero() +
     '<section id="explore"><div class="section-head"><h2 id="guide-title"></h2><div id="result-tools"></div>' +
-    '</div><div class="filters" id="filters"></div><div id="summary" aria-live="polite"></div><div id="cards" class="cards"></div><div id="more"></div></section><section class="desk" id="desk"><div><div class="eyebrow"><span class="rule"></span> BOOKING DESK</div><h2>Piece it all together.</h2><p>Compare your options and finish your booking with the provider.</p></div><div class="service-grid">' +
+    '</div><div class="filters" id="filters"></div><div id="summary" aria-live="polite"></div><div id="cards" class="cards"></div><div id="more"></div></section></div><section class="desk" id="desk"><div><div class="eyebrow"><span class="rule"></span> BOOKING DESK</div><h2>Piece it all together.</h2><p>Compare your options and finish your booking with the provider.</p></div><div class="service-grid">' +
     Object.entries(serviceIcons)
       .map(([k, ic]) =>
         btn(
@@ -264,6 +282,7 @@ function shell() {
       )
       .join("") +
     '</div></section></main><footer><b>wayfar.</b><a href="./credits.html">Image credits</a>' +
+    '<button class="text-btn" data-stay="partner">Hotel partners</button><button class="text-btn" data-stay="admin">Admin</button>' +
     btn("top", "Back to top ↑", "text-btn") +
     "</footer>";
   destinationInput = setupSearch("destination-search", { inline: true });
@@ -946,7 +965,7 @@ function details() {
     " adult" +
     (t.guests === 1 ? "" : "s") +
     '</span></div><div class="detail-tabs">' +
-    ["Itinerary", "Budget", "Book"]
+    ["Itinerary", "Budget", "Stays", "Book"]
       .map((x) =>
         btn(
           "tab",
@@ -1050,7 +1069,15 @@ function details() {
         : "Compare options for " +
           esc(d.city) +
           ". Confirm your dates and traveler details with the provider.") +
-      '</p><div class="providers">' +
+      "</p>" +
+      (kind === "Hotels"
+        ? btn(
+            "stays-for-trip",
+            "Find stays in " + esc(d.city) + " " + icon("arrow-right", 16),
+            "primary stay-cta",
+          )
+        : "") +
+      '<div class="providers">' +
       bookingLinks(kind, t, d, currency)
         .map(
           ([name, url]) =>
@@ -1063,7 +1090,11 @@ function details() {
             "</a>",
         )
         .join("") +
-      "</div><small>Availability, payment and booking confirmation come from the provider.</small>";
+      "</div><small>Availability, payment and booking confirmation come from the provider." +
+      (kind === "Hotels" && bookingAid
+        ? " We may earn a commission from Booking.com."
+        : "") +
+      "</small>";
   dialog(
     head +
       body +
@@ -1310,11 +1341,9 @@ document.addEventListener("click", (e) => {
         guide();
       }
       break;
-    case "discover":
-      scrollToEl("explore");
-      break;
     case "booking":
-      airportSearch(kind || "Flights");
+      if (kind === "Hotels") stays.home();
+      else airportSearch(kind || "Flights");
       break;
     case "book-destination":
       openDetail(d, trip, "Book", kind);
@@ -1362,11 +1391,18 @@ document.addEventListener("click", (e) => {
       savedDialog();
       break;
     }
+    case "stays-for-trip":
+      stays.forTrip(active.d, active.t);
+      break;
     case "save-detail":
       markSaved(active.d, active.t, active.days);
       details();
       break;
     case "tab":
+      if (id === "Stays") {
+        stays.forTrip(active.d, active.t);
+        break;
+      }
       active.tab = id;
       details();
       break;
@@ -1403,6 +1439,7 @@ document.addEventListener("submit", (e) => {
       currency = data.currency;
       persist("wayfar-currency", currency);
       $("#currency").textContent = currency;
+      stays.currencyChanged();
       break;
     case "preferences":
       trip.style = data.style;
@@ -1449,5 +1486,27 @@ async function refreshRates() {
     }
   } catch {}
 }
+const stays = createStays({
+  trip,
+  airports,
+  directory,
+  esc,
+  dialog,
+  dlg,
+  closeBtn,
+  notify,
+  cash,
+  dateText,
+  openDetail,
+  fields,
+  guide,
+  get currency() {
+    return currency;
+  },
+  get rate() {
+    return rates[currency];
+  },
+});
 shell();
+stays.mount();
 refreshRates();

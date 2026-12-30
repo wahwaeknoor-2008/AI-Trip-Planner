@@ -15,6 +15,34 @@ const airports = new Map(
   ]),
 );
 const dev = process.argv.includes("--dev");
+let reservations;
+if (process.env.WAYFAR_ORIGIN) {
+  const {
+    WAYFAR_DB,
+    WAYFAR_ORIGIN,
+    STRIPE_SECRET_KEY,
+    STRIPE_WEBHOOK_SECRET,
+    WAYFAR_COMMISSION_BPS,
+  } = process.env;
+  if (
+    dev ||
+    !WAYFAR_DB ||
+    !WAYFAR_COMMISSION_BPS?.trim() ||
+    resolve(WAYFAR_DB).startsWith(root)
+  )
+    throw Error(
+      "Direct checkout needs a production build, commission rate and private database outside the site folder.",
+    );
+  const { reservationApi } = await import("./reservations.js");
+  reservations = reservationApi({
+    airports,
+    path: WAYFAR_DB,
+    url: WAYFAR_ORIGIN,
+    apiKey: STRIPE_SECRET_KEY,
+    webhook: STRIPE_WEBHOOK_SECRET,
+    commissionBps: Number(WAYFAR_COMMISSION_BPS),
+  });
+}
 const vite = dev
   ? await (
       await import("vite")
@@ -181,6 +209,15 @@ http
   .createServer(async (req, res) => {
     try {
       const path = new URL(req.url, "http://localhost").pathname;
+      if (path.startsWith("/api/stays/")) {
+        if (!reservations) return send(res, 200, { demo: true });
+        return await reservations(
+          req,
+          res,
+          send,
+          path.slice("/api/stays/".length),
+        );
+      }
       if (path === "/api/rates" && req.method === "GET")
         return send(res, 200, await rates());
       if (path === "/api/preferences" && req.method === "POST")

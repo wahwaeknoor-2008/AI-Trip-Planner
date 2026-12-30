@@ -152,6 +152,9 @@ export function itinerary(trip, d) {
     return { date, title, detail };
   });
 }
+// Only a provider-issued, public affiliate ID belongs in a client bundle.
+const affiliate = import.meta.env?.VITE_BOOKING_AID;
+export const bookingAid = /^\d+$/.test(affiliate) ? affiliate : "";
 export function bookingLinks(kind, trip, d, currency) {
   const { origin, start, end, guests } = trip,
     dest = d.airport,
@@ -202,6 +205,7 @@ export function bookingLinks(kind, trip, d, currency) {
         [
           "Booking.com",
           url("https://www.booking.com/searchresults.html", {
+            ...(bookingAid ? { aid: bookingAid } : {}),
             ss: city,
             checkin: start,
             checkout: end,
