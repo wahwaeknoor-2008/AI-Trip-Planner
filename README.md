@@ -10,7 +10,15 @@ Wayfar combines hotel search, a worldwide AI trip planner and direct hotel reser
 
 GitHub Pages publishes the built site from `main` → `/docs`. For a release, run `npm ci` and `npm run build:pages`, then commit the updated source and generated `docs/` together on `main`. GitHub deploys the commit using the repository’s existing Pages settings.
 
-The Pages build downloads its bundled semantic model when a traveler first uses preferences or generates an itinerary. It runs the model in the browser and queries Frankfurter and Wikipedia directly. OpenAI-assisted generation is available in the Node deployment described below.
+The Pages build downloads its bundled semantic model on demand for chat, preferences and itineraries. It runs the model in the browser and queries Frankfurter and Wikipedia directly. OpenAI-assisted generation is available for the separate trip planner in the Node deployment described below.
+
+## Ask Wayfar AI
+
+Type **We’re a family of five going to Italy for seven days** in the homepage message bar and press Enter. You can give details over several messages. Try **More outdoor activities**, **Make it slower**, **Show costs**, or **We’re flying from Toronto on June 10**. Select **New trip** to clear the conversation. Closing the chat keeps it available until the page reloads.
+
+The assistant handles English trip requests for 1–12 travelers and 1–31 days. It uses the destination directory, English language patterns and the local semantic model to choose daily stops. It can also answer common Wayfar booking questions. It has no access to reservations or live fares. Chat messages stay in the page’s memory. When a guide has too few stops, nearby place searches send city names and coordinates to Wikipedia. Generic activities fill gaps if local information is unavailable.
+
+Each plan can be downloaded as text. A start date enables a calendar download. **Find stays for this trip** opens hotel search with the selected stop’s dates and party size. Estimates use adult rates for all travelers and exclude travel between cities. They include estimated flights only when you provide a departure location. Verify room occupancy, child pricing and availability with the provider.
 
 ## Run the Node server
 

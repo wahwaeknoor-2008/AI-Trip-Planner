@@ -1,5 +1,5 @@
 const icons = import.meta.glob(
-  "../node_modules/lucide-static/icons/{navigation,map,star,log-in,door-open,list,hotel,receipt-text,check-circle,globe,bookmark,chevron-down,chevron-left,chevron-right,arrow-up-right,arrow-right,arrow-left,plane,plane-takeoff,car-front,ship,bed-double,compass,calendar-days,wallet,map-pin,sliders-horizontal,users,x,check,search,plus,minus,sparkles,tickets,download,menu,landmark,waves,mountain,building-2,heart,route,sun,clock,briefcase-business,luggage}.svg",
+  "../node_modules/lucide-static/icons/{navigation,map,star,log-in,door-open,list,hotel,receipt-text,check-circle,globe,bookmark,chevron-down,chevron-left,chevron-right,arrow-up-right,arrow-up,arrow-right,arrow-left,plane,plane-takeoff,car-front,ship,bed-double,compass,calendar-days,wallet,map-pin,sliders-horizontal,users,x,check,search,plus,minus,sparkles,tickets,download,menu,landmark,waves,mountain,building-2,heart,route,sun,clock,briefcase-business,luggage}.svg",
   { eager: true, query: "?raw", import: "default" },
 );
 const shapes = Object.fromEntries(

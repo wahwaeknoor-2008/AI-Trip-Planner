@@ -1,6 +1,7 @@
 import "leaflet/dist/leaflet.css";
 import "./stays.css";
 
+import { createChat } from "./chat-ui.js";
 import { icon } from "./icons.js";
 import { destinations, resolveDestination } from "./catalog.js";
 import { bookingAid, bookingLinks, daysBetween, dateAfter } from "./planner.js";
@@ -231,13 +232,15 @@ export function createStays(ctx) {
       <div class="cover-switch">${covers.map((_, i) => at("cover", '<span class="sr-only">Cover ' + (i + 1) + "</span>", i === cover ? "on" : "", i)).join("")}</div>
       <div class="cover-copy"><div class="eyebrow"><span class="rule"></span>Wayfar stays</div>
       <h1>Find your kind<br>of <em>getaway.</em></h1>
-      <p>Compare hotels and plan the rest of your trip in one place.</p></div>
+      </div>
+      ${chat.bar()}
       ${searchBar()}</section>
       <section class="destinations"><div class="stay-heading"><h2>Explore destinations</h2><div>
         ${at("prev", icon("chevron-left", 18) + '<span class="sr-only">Previous destinations</span>', "round")}
         ${at("next", icon("chevron-right", 18) + '<span class="sr-only">Next destinations</span>', "round")}</div></div>
       <div id="picks"></div></section>
       <div class="planner-invite"><span>${icon("route", 25)}<b>Still deciding where to go?</b></span>${at("planner", "Plan a trip with AI " + icon("arrow-right", 17), "text-btn")}</div>`;
+    chat.bind();
     picks();
   }
   function chooseCity() {
@@ -723,27 +726,29 @@ export function createStays(ctx) {
         .catch(problem);
     }
   }
+  const chat = createChat(ctx, forTrip);
+  function forTrip(d, t) {
+    city = d;
+    stay = {
+      start: t.start,
+      end: t.end,
+      guests: t.guests,
+      units: Math.ceil(t.guests / 2),
+    };
+    filters = defaults();
+    if (stay.start < isoDay()) {
+      home();
+      editDates();
+      return;
+    }
+    search("auto");
+  }
   return {
     mount,
     home,
     currencyChanged() {
       if (stage === "results" && $("#hotel-list")) render();
     },
-    forTrip(d, t) {
-      city = d;
-      stay = {
-        start: t.start,
-        end: t.end,
-        guests: t.guests,
-        units: Math.ceil(t.guests / 2),
-      };
-      filters = defaults();
-      if (stay.start < isoDay()) {
-        home();
-        editDates();
-        return;
-      }
-      search("auto");
-    },
+    forTrip,
   };
 }

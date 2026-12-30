@@ -10,7 +10,7 @@ async function read(url) {
   if (!response.ok) throw Error("Unable to load language model");
   return response;
 }
-export function getAgent() {
+export function getEncoder() {
   // Share the model between searches and release a failed download for a retry.
   pending ??= Promise.all([
     read(vocabularyUrl).then((r) => r.json()),
@@ -18,11 +18,17 @@ export function getAgent() {
     read(scalesUrl).then((r) => r.arrayBuffer()),
   ])
     .then(([vocab, w, s]) =>
-      createAgent(createEncoder(vocab, new Int8Array(w), new Float32Array(s))),
+      createEncoder(vocab, new Int8Array(w), new Float32Array(s)),
     )
     .catch((error) => {
       pending = undefined;
       throw error;
     });
   return pending;
+}
+
+let agent;
+export async function getAgent() {
+  const encode = await getEncoder();
+  return (agent ??= createAgent(encode));
 }

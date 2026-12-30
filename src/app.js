@@ -1198,8 +1198,7 @@ function savedDialog() {
           )),
   );
 }
-function calendarFile() {
-  const { d, days } = active;
+function calendarFile({ d, days } = active) {
   const quote = (s) =>
     String(s)
       .replace(/\\/g, "\\\\")
@@ -1224,7 +1223,7 @@ function calendarFile() {
       "DTSTAMP:" + stamp,
       "DTSTART;VALUE=DATE:" + date(day.date),
       "DTEND;VALUE=DATE:" + date(dateAfter(day.date, 1)),
-      "SUMMARY:" + quote(d.city + " · " + day.title),
+      "SUMMARY:" + quote((day.city || d.city) + " · " + day.title),
       "DESCRIPTION:" + quote(day.detail),
       "END:VEVENT",
     );
@@ -1500,6 +1499,10 @@ const stays = createStays({
   openDetail,
   fields,
   guide,
+  calendarFile,
+  get rates() {
+    return rates;
+  },
   get currency() {
     return currency;
   },
